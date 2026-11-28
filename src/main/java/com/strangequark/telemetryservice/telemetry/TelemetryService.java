@@ -32,10 +32,10 @@ public class TelemetryService {
     public ResponseEntity<?> createEvent(TelemetryEvent telemetryEvent) {
         try {
             if(telemetryEvent.getServiceName() == null)
-                throw new RuntimeException("Service name must not be null");
+                throw new IllegalArgumentException("Service name must not be null");
 
             if(telemetryEvent.getEventType() == null)
-                throw new RuntimeException("Event type must not be null");
+                throw new IllegalArgumentException("Event type must not be null");
 
             telemetryEvent.setId(UUID.randomUUID());
             if(authserviceIntegration)
@@ -44,10 +44,14 @@ public class TelemetryService {
             telemetryEventRepository.save(telemetryEvent);
 
             return ResponseEntity.ok("Telemetry event successfully created");
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error("Failed to create event: " + ex.getMessage());
+            LOGGER.debug("Stack trace: ", ex);
+            return ResponseEntity.status(400).body("Failed to create telemetry event: " + ex.getMessage());
         } catch (Exception ex) {
             LOGGER.error("Failed to create event: " + ex.getMessage());
             LOGGER.debug("Stack trace: ", ex);
-            return ResponseEntity.status(404).body("Failed to create telemetry event: " + ex.getMessage());
+            return ResponseEntity.status(500).body("Failed to create telemetry event");
         }
     }
 
