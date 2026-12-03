@@ -7,6 +7,7 @@ services:
     ports:
       - "6050:6050"
     container_name: telemetry-service
+    restart: unless-stopped
     read_only: true
     cap_drop:
       - ALL
@@ -20,8 +21,10 @@ services:
     logging:
       driver: json-file
     depends_on:
-      - telemetry-db
-      - telemetry-kafka
+      telemetry-db:
+        condition: service_healthy
+      telemetry-kafka:
+        condition: service_healthy
     environment:
       - SPRING_APPLICATION_NAME=${SPRING_APPLICATION_NAME}
       - SERVER_PORT=${SERVER_PORT}
@@ -69,11 +72,20 @@ services:
       - MONGO_APP_PASSWORD=${MONGO_APP_PASSWORD}
     networks:
       - telemetrydb-network
+    healthcheck:
+      test: [ "CMD-SHELL", "mongosh --quiet --username \"$${MONGO_APP_USERNAME}\" --password \"$${MONGO_APP_PASSWORD}\" --authenticationDatabase \"$${MONGO_INITDB_DATABASE}\" --eval 'quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)'" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
   mongo-express:
     image: mongo-express@sha256:1b23d7976f0210dbec74045c209e52fbb26d29b2e873d6c6fa3d3f0ae32c2a64
     container_name: mongo-express
-    restart: always
+    restart: unless-stopped
+    depends_on:
+      telemetry-db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8081:8081"
     environment:
@@ -90,17 +102,26 @@ services:
   telemetry-zookeeper:
     image: 'confluentinc/cp-zookeeper:7.6.0@sha256:9babd1c0beaf93189982bdbb9fe4bf194a2730298b640c057817746c19838866'
     container_name: telemetry-zookeeper
+    restart: unless-stopped
     environment:
       - ZOOKEEPER_CLIENT_PORT=${ZOOKEEPER_CLIENT_PORT}
       - ZOOKEEPER_TICK_TIME=${ZOOKEEPER_TICK_TIME}
     networks:
       - shared-network
+    healthcheck:
+      test: [ "CMD-SHELL", "cub zk-ready localhost:$${ZOOKEEPER_CLIENT_PORT} 3" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
   telemetry-kafka:
     image: 'confluentinc/cp-kafka:7.6.0@sha256:24cdd3a7fa89d2bed150560ebea81ff1943badfa61e51d66bb541a6b0d7fb047'
     container_name: telemetry-kafka
+    restart: unless-stopped
     depends_on:
-      - telemetry-zookeeper
+      telemetry-zookeeper:
+        condition: service_healthy
     networks:
       - shared-network
     environment:
@@ -110,6 +131,12 @@ services:
       - KAFKA_LISTENERS=${KAFKA_LISTENERS}
       - KAFKA_ADVERTISED_LISTENERS=${KAFKA_ADVERTISED_LISTENERS}
       - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=${KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR}
+    healthcheck:
+      test: [ "CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9093 > /dev/null 2>&1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
 
 networks:
   shared-network:
