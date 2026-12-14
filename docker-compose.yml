@@ -5,7 +5,7 @@ services:
       - shared-network
       - telemetrydb-network
     ports:
-      - "6050:6050"
+      - "${SERVER_PORT}:${SERVER_PORT}"
     container_name: telemetry-service
     restart: unless-stopped
     read_only: true
@@ -52,7 +52,7 @@ services:
       - JWT_PUBLIC_KEY=${JWT_PUBLIC_KEY}
       - JWT_ISSUER=${JWT_ISSUER}
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:6050/api/telemetry/health" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:${SERVER_PORT}/api/telemetry/health" ]
       interval: 10s
       timeout: 5s
       retries: 20
